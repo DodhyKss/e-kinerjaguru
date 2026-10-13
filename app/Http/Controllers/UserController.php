@@ -34,7 +34,11 @@ class UserController extends Controller
         $users = $query->orderBy('role')->latest()->paginate(15)->withQueryString();
 
         if ($user->isAdminInternal()) {
-            $allUsers = collect();
+            // Dropdown "cari dan pilih pengguna" hanya boleh offering akun sekolahnya,
+            // kalau kosong maka Select2 selalu menampilkan "Not found".
+            $allUsers = User::where('school_id', $user->school_id)
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']);
             $schools = collect();
         } else {
             $allUsers = User::orderBy('name')->get(['id', 'name', 'email']);

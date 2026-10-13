@@ -5,7 +5,7 @@
 <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
     <div class="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
         <h3 class="text-lg font-medium text-slate-900">Daftar Evaluasi</h3>
-        @if(auth()->user()->isAdmin() || auth()->user()->isKepalaSekolah())
+        @if(auth()->user()->isAdmin() || auth()->user()->isKepalaSekolah() || auth()->user()->isAdminInternal())
             <a href="{{ route('evaluations.create') }}" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors inline-flex items-center">
                 <i data-lucide="plus" class="w-4 h-4 mr-1"></i> Buat Penugasan Baru
             </a>

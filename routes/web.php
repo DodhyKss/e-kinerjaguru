@@ -104,10 +104,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/{evaluation}/rekomendasi', [\App\Http\Controllers\RekomendasiController::class, 'store'])->name('rekomendasis.store');
         });
 
-        // Create Penugasan (Admin & Kepsek)
-        Route::middleware('role:admin,kepala_sekolah')->group(function () {
+        // Create Penugasan (Admin, Admin Internal Sekolah & Kepsek).
+        // Admin internal sekolah tetap terkunci ke sekolahnya sendiri oleh EvaluationController.
+        Route::middleware('role:admin,admin_internal,kepala_sekolah')->group(function () {
             Route::get('/create', [EvaluationController::class, 'create'])->name('create');
             Route::post('/', [EvaluationController::class, 'store'])->name('store');
+        });
+
+        // Edit/Hapus/Setujui Penugasan (Admin & Kepsek)
+        Route::middleware('role:admin,kepala_sekolah')->group(function () {
             Route::get('/{evaluation}/edit', [EvaluationController::class, 'edit'])->name('edit');
             Route::put('/{evaluation}', [EvaluationController::class, 'update'])->name('update');
             Route::delete('/{evaluation}', [EvaluationController::class, 'destroy'])->name('destroy');

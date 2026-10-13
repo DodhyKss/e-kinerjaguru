@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Evaluation;
 use App\Models\EvaluationPeriod;
 use App\Models\Guru;
 use App\Models\MataPelajaran;
@@ -453,6 +454,198 @@ class AdminInternalScopeTest extends TestCase
         $responseGuru->assertOk();
         $responseGuru->assertSee($this->sekolahA->nama);
         $responseGuru->assertDontSee($this->sekolahB->nama);
+    }
+
+    /**
+     * Admin internal boleh membuat penugasan evaluasi di menu Data Evaluasi.
+     */
+    public function test_admin_internal_bisa_membuat_penugasan_untuk_sekolahnya(): void
+    {
+        $this->seedData();
+        $guruA = $this->guru($this->sekolahA, 'Zeta Ananda');
+        $penilaiA = $this->penilai($this->sekolahA, 'Asesor Internal A');
+        $periodeA = $this->periode($this->sekolahA, 'Periode Sekolah A');
+
+        $this->actingAs($this->adminInternal)
+            ->post(route('evaluations.store'), [
+                'evaluation_period_id' => $periodeA->id,
+                'guru_id' => $guruA->id,
+                'penilai_id' => $penilaiA->id,
+            ])
+            ->assertRedirect(route('evaluations.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('evaluations', [
+            'evaluation_period_id' => $periodeA->id,
+            'guru_id' => $guruA->id,
+            'penilai_id' => $penilaiA->id,
+            'status' => 'draft',
+        ]);
+    }
+
+    /**
+     * Form buat penugasan hanya boleh menawarkan data sekolah sendiri.
+     */
+    public function test_form_penugasan_hanya_menampilkan_data_sekolahnya(): void
+    {
+        $this->seedData();
+        $guruA = $this->guru($this->sekolahA, 'Zeta Ananda');
+        $guruB = $this->guru($this->sekolahB, 'Yuni Brahmana');
+        $this->penilai($this->sekolahA, 'Asesor Internal A');
+        $this->penilai($this->sekolahB, 'Asesor Internal B');
+        $this->periode($this->sekolahA, 'Periode Sekolah A');
+        $this->periode($this->sekolahB, 'Periode Sekolah B');
+
+        $response = $this->actingAs($this->adminInternal)->get(route('evaluations.create'));
+
+        $response->assertOk();
+        $response->assertSee($guruA->nama);
+        $response->assertDontSee($guruB->nama);
+        $response->assertSee('Asesor Internal A');
+        $response->assertDontSee('Asesor Internal B');
+        $response->assertSee('Periode Sekolah A');
+        $response->assertDontSee('Periode Sekolah B');
+    }
+
+    /**
+     * Penugasan lintas sekolah harus ditolak,apa pun id yang dikirim.
+     */
+    public function test_admin_internal_tidak_bisa_menugaskan_data_sekolah_lain(): void
+    {
+        $this->seedData();
+        $guruA = $this->guru($this->sekolahA, 'Zeta Ananda');
+        $guruB = $this->guru($this->sekolahB, 'Yuni Brahmana');
+        $this->penilai($this->sekolahA, 'Asesor Internal A');
+        $penilaiB = $this->penilai($this->sekolahB, 'Asesor Internal B');
+        $periodeA = $this->periode($this->sekolahA, 'Periode Sekolah A');
+        $periodeB = $this->periode($this->sekolahB, 'Periode Sekolah B');
+
+        $kombinasi = [
+            // guru sekolah lain
+            ['evaluation_period_id' => $periodeA->id, 'guru_id' => $guruB->id, 'penilai_id' => $penilaiB->id],
+            // asesor sekolah lain
+            ['evaluation_period_id' => $periodeA->id, 'guru_id' => $guruA->id, 'penilai_id' => $penilaiB->id],
+            // periode sekolah lain
+            ['evaluation_period_id' => $periodeB->id, 'guru_id' => $guruA->id, 'penilai_id' => $penilaiB->id],
+        ];
+
+        foreach ($kombinasi as $payload) {
+            $this->actingAs($this->adminInternal)
+                ->post(route('evaluations.store'), $payload)
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('evaluations', 0);
+    }
+
+    /**
+     * Mode ALL untuk admin internal hanya boleh membuat penugasan di sekolahnya.
+     */
+    public function test_admin_internal_tidak_bisa_menugaskan_sekolah_lain_lewat_mode_all(): void
+    {
+        $this->seedData();
+        $guruB = $this->guru($this->sekolahB, 'Yuni Brahmana');
+        $penilaiB = $this->penilai($this->sekolahB, 'Asesor Internal B');
+        $periodeA = $this->periode($this->sekolahA, 'Periode Sekolah A');
+
+        $this->actingAs($this->adminInternal)
+            ->post(route('evaluations.store'), [
+                'evaluation_period_id' => $periodeA->id,
+                'penilai_id' => $penilaiB->id,
+                'assign_all' => 1,
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('evaluations', ['guru_id' => $guruB->id]);
+    }
+
+    /**
+     * Admin internal boleh membuat penugasan untuk guru sekolahnya sendiri.
+     */
+    public function test_admin_internal_tidak_bisa_edit_atau_hapus_penugasan(): void
+    {
+        $this->seedData();
+        $guruA = $this->guru($this->sekolahA, 'Zeta Ananda');
+        $penilaiA = $this->penilai($this->sekolahA, 'Asesor Internal A');
+        $periodeA = $this->periode($this->sekolahA, 'Periode Sekolah A');
+
+        $evaluation = Evaluation::create([
+            'evaluation_period_id' => $periodeA->id,
+            'guru_id' => $guruA->id,
+            'penilai_id' => $penilaiA->id,
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($this->adminInternal)
+            ->get(route('evaluations.edit', $evaluation))
+            ->assertForbidden();
+
+        $this->actingAs($this->adminInternal)
+            ->delete(route('evaluations.destroy', $evaluation))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('evaluations', ['id' => $evaluation->id]);
+    }
+
+    /**
+     * Admin internal boleh melihat detail & laporan penugasan sekolahnya (read-only).
+     */
+    public function test_admin_internal_bisa_melihat_detail_penugasan_sekolahnya(): void
+    {
+        $this->seedData();
+        $evaluation = $this->evaluation($this->sekolahA);
+
+        $this->actingAs($this->adminInternal)
+            ->get(route('evaluations.show', $evaluation))
+            ->assertOk();
+
+        $this->actingAs($this->adminInternal)
+            ->get(route('evaluations.report', $evaluation))
+            ->assertOk();
+    }
+
+    /**
+     * Penugasan sekolah lain tetap tidak boleh dibuka admin internal.
+     */
+    public function test_admin_internal_tidak_bisa_melihat_detail_penugasan_sekolah_lain(): void
+    {
+        $this->seedData();
+        $evaluation = $this->evaluation($this->sekolahB);
+
+        $this->actingAs($this->adminInternal)
+            ->get(route('evaluations.show', $evaluation))
+            ->assertForbidden();
+    }
+
+    /**
+     * Dropdown cari pengguna pada Manajemen Akun harus offering akun sekolahnya,
+     * jika tidak Select2 selalu menampilkan "Not found".
+     */
+    public function test_dropdown_cari_pengguna_menampilkan_akun_sekolahnya(): void
+    {
+        $this->seedData();
+        $guruA = $this->guru($this->sekolahA, 'Zeta Ananda');
+        $guruB = $this->guru($this->sekolahB, 'Yuni Brahmana');
+
+        $response = $this->actingAs($this->adminInternal)->get(route('users.index'));
+
+        $response->assertOk();
+        $response->assertSee($guruA->user->email);
+        $response->assertDontSee($guruB->user->email);
+    }
+
+    private function evaluation(School $school): Evaluation
+    {
+        $guru = $this->guru($school, 'Guru '.$school->nama);
+        $penilai = $this->penilai($school, 'Asesor '.$school->nama);
+        $periode = $this->periode($school, 'Periode '.$school->nama);
+
+        return Evaluation::create([
+            'evaluation_period_id' => $periode->id,
+            'guru_id' => $guru->id,
+            'penilai_id' => $penilai->id,
+            'status' => 'draft',
+        ]);
     }
 
     private function penilai(School $school, string $nama): Penilai

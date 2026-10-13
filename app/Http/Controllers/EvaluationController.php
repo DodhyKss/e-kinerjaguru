@@ -128,10 +128,65 @@ class EvaluationController extends Controller
         return view('evaluations.index', compact('evaluations', 'periods', 'gurus', 'penilais', 'schools'));
     }
 
+    /**
+     * Aktor yang boleh membuat penugasan evaluasi baru.
+     * Admin Pusat bebas, sedangkan Kepala Sekolah & Admin Internal Sekolah
+     * selalu terkunci ke sekolahnya sendiri.
+     */
+    private function canCreatePenugasan(): bool
+    {
+        $user = Auth::user();
+
+        return $user->isAdmin() || $user->isKepalaSekolah() || $user->isAdminInternal();
+    }
+
+    /**
+     * Pastikan periode, guru, dan penilai berada di sekolah yang boleh dikelola aktor.
+     */
+    private function authorizePenugasanSchool(?EvaluationPeriod $period, ?Guru $guru, ?Penilai $penilai): void
+    {
+        $user = Auth::user();
+
+        if (! $user->isSchoolScoped()) {
+            return;
+        }
+
+        $schoolId = $user->school_id;
+        $allowed = ($period === null || $period->school_id === $schoolId)
+            && ($guru === null || $guru->school_id === $schoolId)
+            && ($penilai === null || $penilai->school_id === $schoolId);
+
+        if (! $allowed) {
+            abort(403, 'Anda hanya dapat menugaskan evaluasi untuk sekolah Anda sendiri.');
+        }
+    }
+
+    /**
+     * Aktor yang boleh melihat detail & laporan evaluasi (read-only).
+     *
+     * Admin Pusat bebas, Kepala Sekolah & Admin Internal Sekolah hanya untuk
+     * evaluasi guru di sekolahnya, selain itu sesuai penugasan masing-masing.
+     */
+    private function canViewEvaluation(Evaluation $evaluation): bool
+    {
+        $user = Auth::user();
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($user->isSchoolScoped() && $evaluation->guru->school_id === $user->school_id) {
+            return true;
+        }
+
+        return ($user->penilai && $evaluation->penilai_id === $user->penilai->id)
+            || ($user->guru && $evaluation->guru_id === $user->guru->id);
+    }
+
     public function create()
     {
         $user = Auth::user();
-        if (! $user->isAdmin() && ! $user->isKepalaSekolah()) {
+        if (! $this->canCreatePenugasan()) {
             abort(403);
         }
 
@@ -153,11 +208,14 @@ class EvaluationController extends Controller
             );
         }
 
-        // Ambil periode aktif
-        $periods = EvaluationPeriod::where('status', 'aktif')->get();
+        // Ambil periode aktif. Admin internal sekolah hanya boleh memakai
+        // periode milik sekolahnya sendiri, sama seperti daftar evaluasinya.
+        $periods = EvaluationPeriod::when($user->isAdminInternal(), function ($q) use ($user) {
+            $q->where('school_id', $user->school_id);
+        })->where('status', 'aktif')->get();
 
         // Ambil guru dan penilai (termasuk Kepala Sekolah yang disinkronisasi) sesuai scope
-        if ($user->isKepalaSekolah()) {
+        if ($user->isSchoolScoped()) {
             $gurus = Guru::where('school_id', $user->school_id)->orderBy('nama')->get();
             $penilais = Penilai::with(['user', 'gurus', 'school'])
                 ->where('school_id', $user->school_id)
@@ -182,7 +240,7 @@ class EvaluationController extends Controller
     public function store(Request $request)
     {
         $user = Auth::user();
-        if (! $user->isAdmin() && ! $user->isKepalaSekolah()) {
+        if (! $this->canCreatePenugasan()) {
             abort(403);
         }
 
@@ -212,12 +270,11 @@ class EvaluationController extends Controller
             ]);
 
             $periodId = $validated['evaluation_period_id'];
+            $period = EvaluationPeriod::findOrFail($periodId);
             $penilai = Penilai::findOrFail($validated['penilai_id']);
 
-            // Jika Kepala Sekolah yang membuat, pastikan asesor berasal dari sekolahnya
-            if ($user->isKepalaSekolah() && $penilai->school_id !== $user->school_id) {
-                abort(403, 'Anda hanya dapat menugaskan evaluasi untuk sekolah Anda sendiri.');
-            }
+            // Kepala Sekolah & Admin Internal Sekolah: periode dan asesor harus milik sekolahnya
+            $this->authorizePenugasanSchool($period, null, $penilai);
 
             // Guru milik asesor ini (jika Kepala Sekolah: seluruh guru di sekolahnya)
             if ($penilai->jabatan === 'Kepala Sekolah') {
@@ -231,6 +288,11 @@ class EvaluationController extends Controller
             $created = 0;
             $skipped = 0;
             foreach ($gurus as $guru) {
+                // Admin internal sekolah tidak boleh menugaskan guru sekolah lain
+                if ($user->isSchoolScoped() && $guru->school_id !== $user->school_id) {
+                    continue;
+                }
+
                 // Lewati guru yang sudah memiliki penugasan evaluasi pada periode ini
                 if ($existingGuruIds->contains($guru->id)) {
                     $skipped++;
@@ -273,18 +335,16 @@ class EvaluationController extends Controller
             'penilai_id' => 'required|exists:penilais,id',
         ]);
 
+        $period = EvaluationPeriod::findOrFail($validated['evaluation_period_id']);
         $guru = Guru::findOrFail($validated['guru_id']);
         $penilai = Penilai::findOrFail($validated['penilai_id']);
 
+        // Kepala Sekolah & Admin Internal Sekolah: periode, guru, dan penilai
+        // harus berasal dari sekolahnya masing-masing.
+        $this->authorizePenugasanSchool($period, $guru, $penilai);
+
         if ($penilai->user_id && $guru->user_id && $penilai->user_id === $guru->user_id) {
             return back()->with('error', 'Seorang Asesor tidak dapat menilai dirinya sendiri.')->withInput();
-        }
-
-        // Jika Kepala Sekolah yang membuat, pastikan guru dan penilai berasal dari sekolahnya
-        if ($user->isKepalaSekolah()) {
-            if ($guru->school_id !== $user->school_id || $penilai->school_id !== $user->school_id) {
-                abort(403, 'Anda hanya dapat menugaskan evaluasi untuk sekolah Anda sendiri.');
-            }
         }
 
         // Cek apakah sudah ada evaluasi untuk guru ini di periode ini
@@ -406,13 +466,7 @@ class EvaluationController extends Controller
     {
         $user = Auth::user();
 
-        // Authorization check
-        $isAssignedPenilai = $user->penilai && $evaluation->penilai_id === $user->penilai->id;
-        $isEvaluatedGuru = $user->guru && $evaluation->guru_id === $user->guru->id;
-        $isKepsekOfSchool = $user->isKepalaSekolah() && $evaluation->guru->school_id === $user->school_id;
-        $isAdmin = $user->isAdmin();
-
-        if (! $isAssignedPenilai && ! $isEvaluatedGuru && ! $isKepsekOfSchool && ! $isAdmin) {
+        if (! $this->canViewEvaluation($evaluation)) {
             abort(403);
         }
 
@@ -436,15 +490,7 @@ class EvaluationController extends Controller
 
     public function report(Evaluation $evaluation)
     {
-        $user = Auth::user();
-
-        // Authorization check
-        $isAssignedPenilai = $user->penilai && $evaluation->penilai_id === $user->penilai->id;
-        $isEvaluatedGuru = $user->guru && $evaluation->guru_id === $user->guru->id;
-        $isKepsekOfSchool = $user->isKepalaSekolah() && $evaluation->guru->school_id === $user->school_id;
-        $isAdmin = $user->isAdmin();
-
-        if (! $isAssignedPenilai && ! $isEvaluatedGuru && ! $isKepsekOfSchool && ! $isAdmin) {
+        if (! $this->canViewEvaluation($evaluation)) {
             abort(403);
         }
 
@@ -807,15 +853,7 @@ class EvaluationController extends Controller
 
     public function showIndicator(Evaluation $evaluation, Indicator $indicator)
     {
-        $user = Auth::user();
-
-        // Authorization check
-        $isAssignedPenilai = $user->penilai && $evaluation->penilai_id === $user->penilai->id;
-        $isEvaluatedGuru = $user->guru && $evaluation->guru_id === $user->guru->id;
-        $isKepsekOfSchool = $user->isKepalaSekolah() && $evaluation->guru->school_id === $user->school_id;
-        $isAdmin = $user->isAdmin();
-
-        if (! $isAssignedPenilai && ! $isEvaluatedGuru && ! $isKepsekOfSchool && ! $isAdmin) {
+        if (! $this->canViewEvaluation($evaluation)) {
             abort(403);
         }
 
