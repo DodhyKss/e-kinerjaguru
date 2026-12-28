@@ -333,6 +333,8 @@
             </tbody>
         </table>
 
+        <p>Total skor dihitung dari dimensi kinerja 1–21. Faktor eksternal (22–26) tidak masuk perhitungan.</p>
+
         @if($evaluation->catatan_kepala_sekolah)
         <div style="margin-top: 20px; border: 1px dashed #000; padding: 15px;">
             <b>Catatan / Feedback Kepala Sekolah:</b><br>

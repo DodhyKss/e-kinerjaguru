@@ -54,17 +54,23 @@ class Evaluation extends Model
     public function getProgressAttribute(): int
     {
         $total = $this->results()->count();
-        if ($total === 0) return 0;
+        if ($total === 0) {
+            return 0;
+        }
         $completed = $this->results()->where('status', 'selesai')->count();
+
         return (int) round(($completed / $total) * 100);
     }
 
     public function calculateScores(): void
     {
-        $results = $this->results()->whereNotNull('level_capaian')->get();
-        if ($results->isEmpty()) return;
+        // Faktor eksternal (butir 22–26) tidak masuk skor kinerja guru.
+        $results = $this->results()
+            ->whereHas('indicator', fn ($query) => $query->whereBetween('urutan_keseluruhan', [1, 21]))
+            ->whereNotNull('level_capaian')
+            ->get();
 
-        $this->total_skor = $results->sum('level_capaian');
+        $this->total_skor = $results->isEmpty() ? null : $results->sum('level_capaian');
         $this->rata_rata = $results->avg('level_capaian');
         $this->save();
     }

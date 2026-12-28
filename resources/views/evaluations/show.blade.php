@@ -78,6 +78,7 @@
                         <span class="text-lg text-indigo-200 font-medium">/ 4.0</span>
                     </div>
                     <p class="text-sm text-indigo-100 mt-2">Total Skor: {{ $evaluation->total_skor ?? '-' }}</p>
+                    <p class="text-xs text-indigo-200 mt-2">Total skor dan rata-rata dihitung dari dimensi kinerja 1–21. Faktor eksternal (22–26) tidak masuk perhitungan.</p>
                 </div>
 
                 <div class="mt-6 pt-6 border-t border-indigo-400/30">

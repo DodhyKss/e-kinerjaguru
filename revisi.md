@@ -7,3 +7,4 @@
 6. [selesai] Admin Pusat dapat menyunting ulang pembuktian kinerja yang kosong, termasuk pada evaluasi yang sudah selesai, dengan jejak audit
 7. [selesai] Admin Internal Sekolah dapat membuat periode evaluasi, dan filter periode/guru/asesor pada Data Evaluasi hanya menampilkan data sekolahnya
 8. [selesai] Admin Internal Sekolah dapat membuat penugasan evaluasi di menu Data Evaluasi (periode, guru, dan asesor dibatasi ke sekolahnya)
+9. [selesai] Total skor dan rata-rata kinerja guru hanya dihitung dari dimensi 1–21; faktor eksternal (22–26) dikecualikan, termasuk pada skor evaluasi lama

@@ -191,6 +191,48 @@ class AdminEvidenceRewriteTest extends TestCase
         $this->assertNull($result->updated_by_name);
     }
 
+    public function test_admin_menyunting_faktor_eksternal_tanpa_mengubah_skor_kinerja(): void
+    {
+        $this->seedData('approved');
+        $this->evaluation->results()->create([
+            'indicator_id' => $this->indicator->id,
+            'level_capaian' => 2,
+            'status' => 'selesai',
+        ]);
+        $this->evaluation->calculateScores();
+        $external = Indicator::create([
+            'dimension_id' => $this->indicator->dimension_id,
+            'kode' => 'FE01',
+            'nama' => 'Faktor Eksternal',
+            'deskripsi' => 'Deskripsi faktor eksternal.',
+            'urutan' => 3,
+            'urutan_keseluruhan' => 22,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('evaluations.indicator.save', [$this->evaluation, $external]), $this->payload())
+            ->assertRedirect(route('evaluations.show', $this->evaluation));
+
+        $this->evaluation->refresh();
+        $this->assertSame('2.00', $this->evaluation->total_skor);
+        $this->assertSame('2.00', $this->evaluation->rata_rata);
+        $this->assertSame('approved', $this->evaluation->status);
+        $result = $this->evaluation->results()->where('indicator_id', $external->id)->firstOrFail();
+        $this->assertSame(4, (int) $result->level_capaian);
+        $this->assertTrue($result->wasEditedByAdmin());
+
+        $this->actingAs($this->admin)
+            ->get(route('evaluations.show', $this->evaluation))
+            ->assertOk()
+            ->assertSee('dimensi kinerja 1–21')
+            ->assertSee('Faktor Eksternal');
+        $this->actingAs($this->admin)
+            ->get(route('evaluations.report', $this->evaluation))
+            ->assertOk()
+            ->assertSee('dimensi kinerja 1–21')
+            ->assertSee('Faktor Eksternal');
+    }
+
     public function test_admin_pusat_tidak_bisa_menjalankan_submit_evaluasi(): void
     {
         $this->seedData('in_progress');
