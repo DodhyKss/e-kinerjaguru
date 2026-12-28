@@ -40,7 +40,7 @@
                     <span class="text-indigo-300">Tingkatkan Kinerja.</span>
                 </h1>
                 <p class="text-lg text-indigo-100/80 mb-10 leading-relaxed font-light">
-                    Sistem Evaluasi Kinerja Guru (E-Kinerja) SMK. Sebuah platform modern terintegrasi untuk pengelolaan, pemantauan, dan penilaian secara komprehensif dan transparan.
+                    e-COVTEM (Comprehensive Vocational Teacher Evaluation Model). Sebuah platform modern terintegrasi untuk pengelolaan, pemantauan, dan penilaian secara komprehensif dan transparan.
                 </p>
                 
                 <div class="flex items-center gap-4 text-sm font-medium text-indigo-200">

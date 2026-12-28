@@ -36,7 +36,7 @@
                 <div class="bg-indigo-500 text-white p-1.5 rounded-lg shadow-sm">
                     <i data-lucide="graduation-cap" class="w-6 h-6"></i>
                 </div>
-                <h1 class="text-lg font-bold tracking-wide text-white">EKG <span class="text-indigo-400">SMK</span></h1>
+                <h1 class="text-lg font-bold tracking-wide text-white">e-<span class="text-indigo-400">COVTEM</span></h1>
             </div>
             <div class="flex-1 overflow-y-auto min-h-0 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
                 <div class="px-4 py-6 space-y-1">
